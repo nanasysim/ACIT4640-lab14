@@ -1,0 +1,81 @@
+- name: Configure nginx on web and db servers
+  hosts: all
+  become: true
+
+  vars:
+    nginx_index_path: /usr/share/nginx/html/index.html
+    nginx_conf_path: /etc/nginx/conf.d/default.conf
+
+  tasks:
+    - name: Ensure apt cache is up to date (Debian)
+      ansible.builtin.apt:
+        update_cache: yes
+      when: ansible_facts['os_family'] == "Debian"
+
+    - name: Install nginx on Debian
+      ansible.builtin.apt:
+        name: nginx
+        state: present
+      when: ansible_facts['os_family'] == "Debian"
+
+    - name: Install nginx on Rocky / RHEL
+      ansible.builtin.yum:
+        name: nginx
+        state: present
+      when: ansible_facts['os_family'] == "RedHat"
+
+    - name: Copy nginx default server config
+      ansible.builtin.copy:
+        src: files/default.conf
+        dest: "{{ nginx_conf_path }}"
+        owner: root
+        group: root
+        mode: '0644'
+      notify: restart nginx
+
+    - name: Ensure web root directory exists
+      ansible.builtin.file:
+        path: /usr/share/nginx/html 
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+
+    - name: Deploy index.html for web server
+      ansible.builtin.copy:
+        dest: "{{ nginx_index_path }}"
+        content: |
+          <html>
+          <head><title>Web</title></head>
+          <body>
+          <h1>Hello from web</h1>
+          <p>Hostname: {{ ansible_hostname }}</p>
+          </body>
+          </html>
+        owner: root
+        group: root
+        mode: '0644'
+      when: "'web' in group_names"
+
+    - name: Deploy index.html for database server
+      ansible.builtin.copy:
+        dest: "{{ nginx_index_path }}"
+        content: |
+          <html>
+          <head><title>Database</title></head>
+          <body>
+          <h1>Hello from database</h1>
+          <p>Hostname: {{ ansible_hostname }}</p>
+          </body>
+          </html>
+        owner: root
+        group: root
+        mode: '0644'
+      when: "'db' in group_names"
+
+  handlers:
+    - name: restart nginx
+      ansible.builtin.service:
+        name: nginx
+        state: restarted
+        enabled: true
